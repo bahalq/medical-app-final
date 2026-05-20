@@ -1,0 +1,32 @@
+location: ${AZURE_LOCATION}
+properties:
+  managedEnvironmentId: ${MANAGED_ENVIRONMENT_ID}
+  configuration:
+    ingress:
+      external: false
+      targetPort: 3003
+      transport: auto
+    secrets:
+      - name: jwt-secret
+        value: ${JWT_SECRET}
+      - name: mongo-uri
+        value: ${MONGO_URI_USERS}
+    registries:
+      - server: ${ACR_LOGIN_SERVER}
+        identity: system
+  template:
+    containers:
+      - image: ${ACR_LOGIN_SERVER}/medical-service-auth:${IMAGE_TAG}
+        name: service-auth
+        env:
+          - name: PORT
+            value: "3003"
+          - name: JWT_SECRET
+            secretRef: jwt-secret
+          - name: JWT_EXPIRES_IN
+            value: ${JWT_EXPIRES_IN}
+          - name: MONGO_URI
+            secretRef: mongo-uri
+        resources:
+          cpu: 0.5
+          memory: 1Gi

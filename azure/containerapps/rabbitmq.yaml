@@ -1,0 +1,20 @@
+location: ${AZURE_LOCATION}
+properties:
+  managedEnvironmentId: ${MANAGED_ENVIRONMENT_ID}
+  configuration:
+    ingress:
+      external: false
+      targetPort: 5672
+      transport: tcp
+  template:
+    containers:
+      - image: rabbitmq:3.12-management
+        name: rabbitmq
+        env:
+          - name: RABBITMQ_DEFAULT_USER
+            value: ${RABBITMQ_USERNAME}
+          - name: RABBITMQ_DEFAULT_PASS
+            value: ${RABBITMQ_PASSWORD}
+        resources:
+          cpu: 0.75
+          memory: 1.5Gi
