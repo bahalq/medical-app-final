@@ -1,0 +1,34 @@
+location: ${AZURE_LOCATION}
+properties:
+  managedEnvironmentId: ${MANAGED_ENVIRONMENT_ID}
+  configuration:
+    ingress:
+      external: false
+      targetPort: 3002
+      transport: auto
+    secrets:
+      - name: jwt-secret
+        value: ${JWT_SECRET}
+      - name: mongo-uri
+        value: ${MONGO_URI_NOTIFICATIONS}
+      - name: rabbitmq-uri
+        value: ${RABBITMQ_URI}
+    registries:
+      - server: ${ACR_LOGIN_SERVER}
+        identity: system
+  template:
+    containers:
+      - image: ${ACR_LOGIN_SERVER}/medical-service-notifications:${IMAGE_TAG}
+        name: service-notifications
+        env:
+          - name: PORT
+            value: "3002"
+          - name: JWT_SECRET
+            secretRef: jwt-secret
+          - name: MONGO_URI
+            secretRef: mongo-uri
+          - name: RABBITMQ_URI
+            secretRef: rabbitmq-uri
+        resources:
+          cpu: 0.5
+          memory: 1Gi
