@@ -1,0 +1,411 @@
+{
+  "info": {
+    "name": "Microservices Médicaux — JWT",
+    "_postman_id": "medical-microservices-jwt-2024",
+    "description": "Collection complète pour tester l'architecture microservices médicaux avec JWT.\n\n**Ordre d'exécution recommandé:**\n1. Health Check\n2. Register User\n3. Login (copie le token automatiquement)\n4. Toutes les autres requêtes utilisent le token via la variable {{token}}",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost", "type": "string" },
+    { "key": "token", "value": "", "type": "string" },
+    { "key": "rdv_id", "value": "", "type": "string" },
+    { "key": "patient_id", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "🔍 Health Checks",
+      "item": [
+        {
+          "name": "Gateway Health",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/health",
+            "description": "Vérifie que le gateway Nginx répond"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Gateway is up', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "🔐 Authentification",
+      "item": [
+        {
+          "name": "1. Register User",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/register",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Karimi\",\n  \"prenom\": \"Sara\",\n  \"email\": \"sara.karimi@medical.com\",\n  \"password\": \"Password123!\",\n  \"role\": \"medecin\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('User registered (201)', () => pm.response.to.have.status(201));",
+              "pm.test('Response has user id', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.success).to.be.true;",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "2. Login — Admin",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@medical.com\",\n  \"password\": \"Admin1234!\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Login successful (200)', () => pm.response.to.have.status(200));",
+              "pm.test('Token received', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.success).to.be.true;",
+              "  pm.expect(json.data.token).to.be.a('string');",
+              "  pm.collectionVariables.set('token', json.data.token);",
+              "  console.log('Token saved:', json.data.token.substring(0, 30) + '...');",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "2b. Login — Wrong Password (401)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@medical.com\",\n  \"password\": \"wrongpassword\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Rejects wrong password (401)', () => pm.response.to.have.status(401));",
+              "pm.test('Error message present', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.success).to.be.false;",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "3. Access without Token (401)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/rendezvous",
+            "description": "Should return 401 — no Authorization header"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Rejects unauthenticated request (401)', () => pm.response.to.have.status(401));",
+              "pm.test('Error message mentions token', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.message).to.include('Token');",
+              "});"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "📅 Rendez-vous",
+      "item": [
+        {
+          "name": "GET All Rendez-vous",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/rendezvous",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns array', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.success).to.be.true;",
+              "  pm.expect(json.data).to.be.an('array');",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "POST Create Rendez-vous",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/rendezvous",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idPatient\": 1,\n  \"nomPatient\": \"Ahmed Benali\",\n  \"medecin\": \"Dr. Karimi\",\n  \"date\": \"2024-12-20\",\n  \"heure\": \"09:30\",\n  \"statut\": \"planifié\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Created (201)', () => pm.response.to.have.status(201));",
+              "pm.test('RDV id saved', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.success).to.be.true;",
+              "  pm.expect(json.data._id).to.be.a('string');",
+              "  pm.collectionVariables.set('rdv_id', json.data._id);",
+              "  console.log('RDV ID saved:', json.data._id);",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "POST Create RDV — Missing Fields (400)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/rendezvous",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nomPatient\": \"Test\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Validation error (400)', () => pm.response.to.have.status(400));"
+            ]}
+          }]
+        },
+        {
+          "name": "GET Rendez-vous by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/rendezvous/{{rdv_id}}",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Correct RDV returned', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.data._id).to.equal(pm.collectionVariables.get('rdv_id'));",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "PUT Update Rendez-vous",
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/api/rendezvous/{{rdv_id}}",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statut\": \"confirmé\",\n  \"heure\": \"10:00\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Updated (200)', () => pm.response.to.have.status(200));",
+              "pm.test('Statut updated', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.data.statut).to.equal('confirmé');",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "GET RDV Not Found (404)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/rendezvous/000000000000000000000000",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Not found (404)', () => pm.response.to.have.status(404));"
+            ]}
+          }]
+        },
+        {
+          "name": "DELETE Rendez-vous",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/rendezvous/{{rdv_id}}",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Deleted (200)', () => pm.response.to.have.status(200));",
+              "pm.test('Success message', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.success).to.be.true;",
+              "});"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "👥 Patients",
+      "item": [
+        {
+          "name": "GET All Patients",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/patients",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns array', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.data).to.be.an('array');",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "POST Create Patient",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/patients",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Alaoui\",\n  \"prenom\": \"Fatima\",\n  \"email\": \"fatima.alaoui@email.com\",\n  \"dateNaissance\": \"1990-06-22\",\n  \"telephone\": \"+212698765432\",\n  \"groupeSanguin\": \"O+\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Created (201)', () => pm.response.to.have.status(201));",
+              "pm.test('Patient id saved', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.success).to.be.true;",
+              "  pm.collectionVariables.set('patient_id', json.data._id);",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "GET Patient by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/patients/{{patient_id}}",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        },
+        {
+          "name": "PUT Update Patient",
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/api/patients/{{patient_id}}",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telephone\": \"+212611111111\",\n  \"adresse\": \"12 Rue Hassan II, Casablanca\"\n}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Updated (200)', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        },
+        {
+          "name": "DELETE Patient",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/patients/{{patient_id}}",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Deleted (200)', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "🔔 Notifications",
+      "item": [
+        {
+          "name": "GET All Notifications",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/notifications",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Notifications array', () => {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.data).to.be.an('array');",
+              "  console.log('Notifications count:', json.count);",
+              "});"
+            ]}
+          }]
+        },
+        {
+          "name": "GET Notifications by Event Type",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/notifications/event/CREE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));"
+            ]}
+          }]
+        }
+      ]
+    }
+  ]
+}

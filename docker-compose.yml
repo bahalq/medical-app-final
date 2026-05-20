@@ -1,0 +1,137 @@
+services:
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      service-auth:
+        condition: service_healthy
+      service-rendezvous:
+        condition: service_healthy
+      service-patients:
+        condition: service_healthy
+      service-notifications:
+        condition: service_healthy
+    networks:
+      - medical-network
+
+  service-auth:
+    build: ./service-auth
+    environment:
+      - JWT_SECRET=medical_super_secret_2024
+      - JWT_EXPIRES_IN=24h
+      - MONGO_URI=mongodb://mongodb:27017/users_db
+      - PORT=3003
+    depends_on:
+      - mongodb
+    networks:
+      - medical-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3003/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  service-rendezvous:
+    build: ./service-rendezvous
+    environment:
+      - JWT_SECRET=medical_super_secret_2024
+      - MONGO_URI=mongodb://mongodb:27017/rendezvous_db
+      - RABBITMQ_URI=amqp://admin:admin123@rabbitmq:5672
+      - PORT=3000
+    depends_on:
+      - mongodb
+      - rabbitmq
+    networks:
+      - medical-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  service-patients:
+    build: ./service-patients
+    environment:
+      - JWT_SECRET=medical_super_secret_2024
+      - MONGO_URI=mongodb://mongodb:27017/patients_db
+      - PORT=3001
+    depends_on:
+      - mongodb
+    networks:
+      - medical-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  service-notifications:
+    build: ./service-notifications
+    environment:
+      - JWT_SECRET=medical_super_secret_2024
+      - MONGO_URI=mongodb://mongodb:27017/notifications_db
+      - RABBITMQ_URI=amqp://admin:admin123@rabbitmq:5672
+      - PORT=3002
+    depends_on:
+      - mongodb
+      - rabbitmq
+    networks:
+      - medical-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mongodb:
+    image: mongo:6.0
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo-data:/data/db
+      - ./mongo-init/init.js:/docker-entrypoint-initdb.d/init.js:ro
+    networks:
+      - medical-network
+
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=admin
+      - RABBITMQ_DEFAULT_PASS=admin123
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - medical-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3010:3010"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost
+    depends_on:
+      nginx:
+        condition: service_started
+    networks:
+      - medical-network
+
+networks:
+  medical-network:
+    driver: bridge
+
+volumes:
+  mongo-data:
+  rabbitmq-data:
